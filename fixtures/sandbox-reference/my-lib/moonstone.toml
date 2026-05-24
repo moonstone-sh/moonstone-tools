@@ -1,0 +1,9 @@
+[package]
+name = "my-lib"
+version = "0.1.0"
+kind = "lib"
+
+[runtime]
+lua = "^5.4"
+
+[dependencies.libs]

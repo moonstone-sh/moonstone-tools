@@ -1,0 +1,9 @@
+[package]
+name = "my-app"
+version = "0.1.0"
+kind = "script"
+
+[runtime]
+lua = "^5.4"
+
+[dependencies.libs]

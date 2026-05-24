@@ -7,4 +7,5 @@ kind = "script"
 lua = "^5.4.7"
 
 [scripts]
+"generate-sandbox" = "lua src/generate_sandbox.lua"
 "generate-dummy-registry" = "lua src/generate_dummy_registry.lua"
