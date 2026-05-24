@@ -1,0 +1,8 @@
+{
+  "workspace": {
+    "library": [
+      ".moonstone/env/share/lua/lua-5.4.7"
+    ],
+    "checkThirdParty": false
+  }
+}
