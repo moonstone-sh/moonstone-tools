@@ -8,4 +8,5 @@ lua = "^5.4.7"
 
 [scripts]
 "generate-sandbox" = "lua src/generate_sandbox.lua"
+"generate-mock-rocks" = "lua src/generate_mock_rocks.lua"
 "generate-dummy-registry" = "lua src/generate_dummy_registry.lua"
