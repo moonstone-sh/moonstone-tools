@@ -1,0 +1,19 @@
+[package]
+name = "lua"
+version = "5.1.5"
+kind = "runtime"
+
+[compat]
+runtimes = ["lua@5.1.5"]
+
+[[artifact]]
+target = "native"
+lua_abi = "lua-5.1"
+runtime = "lua@5.1.5"
+runtime_artifact_hash = "b3:a832ddc7b51959fe3bd58705fb844c70b481783ce381d4cfbe9112bd35710658"
+url = "../../../blobs/b3/a8/32/a832ddc7b51959fe3bd58705fb844c70b481783ce381d4cfbe9112bd35710658.tar.gz"
+hash = "b3:a832ddc7b51959fe3bd58705fb844c70b481783ce381d4cfbe9112bd35710658"
+format = "tar.gz"
+[artifact.provides]
+runtime = [{ name = "lua", version = "5.1.5", abi = "lua-5.1" }]
+bin = [{ name = "lua", path = "bin/lua" }]

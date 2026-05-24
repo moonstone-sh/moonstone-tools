@@ -1,0 +1,24 @@
+[registry]
+id = "synthetic"
+name = "Synthetic"
+protocol = "moonstone.registry.v0"
+revision = 1
+generated_at = "2026-05-19T00:00:00Z"
+min_client = "0.1.0"
+
+[index]
+format = "toml"
+url = "index.toml"
+hash = "b3:4e20f1e80658d5c6a44b643c0f5ae664fccd3d2ee03fe2bf0c20c38090b98b60"
+bytes = 573
+
+[blobs]
+algorithm = "blake3"
+layout = "shard"
+
+[capabilities]
+runtimes = true
+artifacts = true
+source_packages = true
+rocks_bridge = false
+private = false

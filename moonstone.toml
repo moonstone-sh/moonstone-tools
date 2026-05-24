@@ -4,4 +4,7 @@ version = "0.1.0"
 kind = "script"
 
 [runtime]
-lua = "lua-5.4.7"
+lua = "^5.4.7"
+
+[scripts]
+"generate-dummy-registry" = "lua src/generate_dummy_registry.lua"
