@@ -1,0 +1,1 @@
+/tmp/moonstone-synthetic-home/data/store/v0/b3/e5/f6/e5f66a1ebceb6d9e3d64559eaf51ec9740ee4b7f7d5f49e34bbdc0a13dda786b-inspect-3.1.3-0/files/share/lua/lua-5.4/inspect.lua

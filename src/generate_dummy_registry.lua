@@ -146,7 +146,7 @@ layout = "shard"
 runtimes = true
 artifacts = true
 source_packages = true
-rocks_bridge = false
+rocks_bridge = true
 private = false
 ]], index_hash, #index_content)
 

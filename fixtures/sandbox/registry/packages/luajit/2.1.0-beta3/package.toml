@@ -10,9 +10,9 @@ runtimes = ["luajit@2.1.0-beta3"]
 target = "native"
 lua_abi = "lua-5.1"
 runtime = "luajit@2.1.0-beta3"
-runtime_artifact_hash = "b3:d9043282a9eb69996bda800f1a0ae1b6b1f3070dcdb124cecfafe6a01bd53617"
-url = "../../../blobs/b3/d9/04/d9043282a9eb69996bda800f1a0ae1b6b1f3070dcdb124cecfafe6a01bd53617.tar.gz"
-hash = "b3:d9043282a9eb69996bda800f1a0ae1b6b1f3070dcdb124cecfafe6a01bd53617"
+runtime_artifact_hash = "b3:15cfb60a3490b89c5e0cbe703a7debdbe3d7747ead47f93e3f6275ca488b6f5f"
+url = "../../../blobs/b3/15/cf/15cfb60a3490b89c5e0cbe703a7debdbe3d7747ead47f93e3f6275ca488b6f5f.tar.gz"
+hash = "b3:15cfb60a3490b89c5e0cbe703a7debdbe3d7747ead47f93e3f6275ca488b6f5f"
 format = "tar.gz"
 [artifact.provides]
 runtime = [{ name = "luajit", version = "2.1.0-beta3", abi = "lua-5.1" }]

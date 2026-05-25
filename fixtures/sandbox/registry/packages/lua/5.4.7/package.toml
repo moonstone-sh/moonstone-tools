@@ -10,9 +10,9 @@ runtimes = ["lua@5.4.7"]
 target = "native"
 lua_abi = "lua-5.4"
 runtime = "lua@5.4.7"
-runtime_artifact_hash = "b3:e7f5818daa75f947a831851e88d2fed2b35910f75deb455606d28ae8640dc093"
-url = "../../../blobs/b3/e7/f5/e7f5818daa75f947a831851e88d2fed2b35910f75deb455606d28ae8640dc093.tar.gz"
-hash = "b3:e7f5818daa75f947a831851e88d2fed2b35910f75deb455606d28ae8640dc093"
+runtime_artifact_hash = "b3:a68a3200ad6849a1273adc5086f54e96268371d0d798c7d09b5a96ff283598b8"
+url = "../../../blobs/b3/a6/8a/a68a3200ad6849a1273adc5086f54e96268371d0d798c7d09b5a96ff283598b8.tar.gz"
+hash = "b3:a68a3200ad6849a1273adc5086f54e96268371d0d798c7d09b5a96ff283598b8"
 format = "tar.gz"
 [artifact.provides]
 runtime = [{ name = "lua", version = "5.4.7", abi = "lua-5.4" }]

@@ -4,11 +4,18 @@ version = "0.1.0"
 kind = "script"
 
 [runtime]
-lua = "^5.4.7"
+lua = "^2.1.0-beta3"
+
+[dependencies.libs]
+"inspect" = "rocks:inspect@^3.1.3-0"
 
 [scripts]
 "generate-sandbox" = "lua src/generate_sandbox.lua"
+"registry-builder" = "lua src/registry_builder.lua"
 "generate-mock-rocks" = "lua src/generate_mock_rocks.lua"
 "generate-dummy-registry" = "lua src/generate_dummy_registry.lua"
 "fetch-registry-artifacts" = "lua src/fetch_registry_artifacts.lua"
-"registry-builder" = "lua src/registry_builder.lua"
+
+[registries."tools"]
+path = "file:///Users/extrordinaire/Workbench/user/moonstone-tools/fixtures/sandbox/registry"
+priority = 200
