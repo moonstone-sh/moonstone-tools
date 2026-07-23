@@ -2,20 +2,47 @@
 name = "moonstone-tools"
 version = "0.1.0"
 kind = "script"
+description = "Centralized development and testing tools for the Moonstone ecosystem"
 
 [runtime]
-lua = "^2.1.0-beta3"
+name = "moonstone/luajit"
+version = "2.1.0"
+abi = "5.1"
+lua = "^2.1.0"
 
-[dependencies.libs]
+[dependencies.runtime]
+"lfs" = "rocks:luafilesystem@^1.8.0-1"
 "inspect" = "rocks:inspect@^3.1.3-0"
+"socket" = "rocks:luasocket@^3.1.0-1"
+"dkjson" = "rocks:dkjson@^2.8-1"
+
+[dependencies.tool]
+"moonstone/ballad" = "path:../ballad@^0.2.3"
 
 [scripts]
+# Lua-based registry and sandbox tools
 "generate-sandbox" = "lua src/generate_sandbox.lua"
 "registry-builder" = "lua src/registry_builder.lua"
 "generate-mock-rocks" = "lua src/generate_mock_rocks.lua"
 "generate-dummy-registry" = "lua src/generate_dummy_registry.lua"
 "fetch-registry-artifacts" = "lua src/fetch_registry_artifacts.lua"
 
-[registries."tools"]
-path = "file:///Users/extrordinaire/Workbench/user/moonstone-tools/fixtures/sandbox/registry"
-priority = 200
+# Runtime compilation and publishing
+"runtime-fetch-compile" = "sh scripts/runtime/fetch-compile.sh \"$@\""
+"runtime-complete-flow" = "sh scripts/runtime/complete-flow.sh \"$@\""
+"runtime-publish" = "sh scripts/runtime/publish-to-moonstone-sh.sh \"$@\""
+"runtime-prepare-love-roots" = "sh scripts/runtime/prepare-love-roots.sh \"$@\""
+"runtime-package-love" = "python3 scripts/runtime/package-love-runtime.py \"$@\""
+"runtime-package-love-matrix" = "sh scripts/runtime/package-love-matrix.sh \"$@\""
+
+# Registry generation (Python)
+"py-registry-builder" = "python3 scripts/registry/registry-builder.py"
+"py-fetch-artifacts" = "python3 scripts/registry/fetch_registry_artifacts.py"
+"py-runtime-pipeline" = "python3 scripts/registry/runtime-pipeline.py"
+
+# Release tooling
+"build-ballad-artifact" = "python3 scripts/release/build-ballad-artifact.py"
+"publish-moonstone-cli" = "bash scripts/release/publish-release.sh"
+
+# Test environment isolation (source setup-test-env.sh directly; see STATUS.md)
+"verify-test-env" = "bash scripts/verify-test-env.sh"

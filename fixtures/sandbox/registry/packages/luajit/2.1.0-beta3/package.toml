@@ -3,17 +3,27 @@ name = "luajit"
 version = "2.1.0-beta3"
 kind = "runtime"
 
-[compat]
-runtimes = ["luajit@2.1.0-beta3"]
-
-[[artifact]]
+[[artifacts]]
+id = "native"
+kind = "native"
 target = "native"
 lua_abi = "lua-5.1"
 runtime = "luajit@2.1.0-beta3"
-runtime_artifact_hash = "b3:15cfb60a3490b89c5e0cbe703a7debdbe3d7747ead47f93e3f6275ca488b6f5f"
-url = "../../../blobs/b3/15/cf/15cfb60a3490b89c5e0cbe703a7debdbe3d7747ead47f93e3f6275ca488b6f5f.tar.gz"
-hash = "b3:15cfb60a3490b89c5e0cbe703a7debdbe3d7747ead47f93e3f6275ca488b6f5f"
+runtime_artifact_hash = "b3:461b49412b962d9ad1c597a6156877d2595eb01501288abc954c9112697705cf"
+url = "../../../blobs/b3/46/1b/461b49412b962d9ad1c597a6156877d2595eb01501288abc954c9112697705cf.tar.gz"
+hash = "b3:461b49412b962d9ad1c597a6156877d2595eb01501288abc954c9112697705cf"
 format = "tar.gz"
-[artifact.provides]
-runtime = [{ name = "luajit", version = "2.1.0-beta3", abi = "lua-5.1" }]
-bin = [{ name = "luajit", path = "bin/lua" }]
+
+[artifacts.materialize]
+type = "noop"
+
+[[artifacts.provides]]
+kind = "runtime"
+name = "luajit"
+version = "2.1.0-beta3"
+lua_abi = "lua-5.1"
+
+[[artifacts.provides]]
+kind = "bin"
+name = "luajit"
+path = "bin/lua"

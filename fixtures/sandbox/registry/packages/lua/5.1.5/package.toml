@@ -3,17 +3,27 @@ name = "lua"
 version = "5.1.5"
 kind = "runtime"
 
-[compat]
-runtimes = ["lua@5.1.5"]
-
-[[artifact]]
+[[artifacts]]
+id = "native"
+kind = "native"
 target = "native"
 lua_abi = "lua-5.1"
 runtime = "lua@5.1.5"
-runtime_artifact_hash = "b3:7084060f7fd1eadfd9978d4e01e9830781af19077f4c760aa33f62f5df6bbbe4"
-url = "../../../blobs/b3/70/84/7084060f7fd1eadfd9978d4e01e9830781af19077f4c760aa33f62f5df6bbbe4.tar.gz"
-hash = "b3:7084060f7fd1eadfd9978d4e01e9830781af19077f4c760aa33f62f5df6bbbe4"
+runtime_artifact_hash = "b3:31743f4ee639a97df03f0b03ee266b3bb65262b8e41a970965bc7b35300db44d"
+url = "../../../blobs/b3/31/74/31743f4ee639a97df03f0b03ee266b3bb65262b8e41a970965bc7b35300db44d.tar.gz"
+hash = "b3:31743f4ee639a97df03f0b03ee266b3bb65262b8e41a970965bc7b35300db44d"
 format = "tar.gz"
-[artifact.provides]
-runtime = [{ name = "lua", version = "5.1.5", abi = "lua-5.1" }]
-bin = [{ name = "lua", path = "bin/lua" }]
+
+[artifacts.materialize]
+type = "noop"
+
+[[artifacts.provides]]
+kind = "runtime"
+name = "lua"
+version = "5.1.5"
+lua_abi = "lua-5.1"
+
+[[artifacts.provides]]
+kind = "bin"
+name = "lua"
+path = "bin/lua"

@@ -1,5 +1,9 @@
 local utils = {}
 
+-- Try to load luafilesystem; fall back to shell commands
+local lfs_ok, lfs = pcall(require, "lfs")
+if not lfs_ok then lfs = nil end
+
 function utils.b3(data)
     local tmp = os.tmpname()
     local fw = io.open(tmp, "wb")
@@ -19,7 +23,32 @@ function utils.b3(data)
 end
 
 function utils.mkdir(path)
-    os.execute("mkdir -p " .. path)
+    if lfs then
+        -- lfs.mkdir only creates one level; emulate mkdir -p
+        local parts = {}
+        for part in path:gmatch("[^/]+") do
+            table.insert(parts, part)
+        end
+        local current = ""
+        if path:sub(1, 1) == "/" then current = "/" end
+        for _, part in ipairs(parts) do
+            current = current .. part .. "/"
+            local mode, err = lfs.attributes(current, "mode")
+            if not mode then
+                local ok, mkdir_err = lfs.mkdir(current:sub(1, -2))
+                if not ok and mkdir_err ~= "File exists" then
+                    -- fallback to shell
+                    os.execute("mkdir -p " .. path)
+                    return
+                end
+            elseif mode ~= "directory" then
+                os.execute("mkdir -p " .. path)
+                return
+            end
+        end
+    else
+        os.execute("mkdir -p " .. path)
+    end
 end
 
 function utils.write_file(path, content)
@@ -30,7 +59,18 @@ function utils.write_file(path, content)
     end
 end
 
+function utils.read_file(path)
+    local f = io.open(path, "rb")
+    if not f then return nil end
+    local data = f:read("*a")
+    f:close()
+    return data
+end
+
 function utils.exists(path)
+    if lfs then
+        return lfs.attributes(path, "mode") ~= nil
+    end
     local f = io.open(path, "r")
     if f then
         f:close()
@@ -40,17 +80,49 @@ function utils.exists(path)
 end
 
 function utils.is_dir(path)
-    -- Returns 0 on success (true in Lua 5.1+, but test for truthiness)
+    if lfs then
+        return lfs.attributes(path, "mode") == "directory"
+    end
     local ok = os.execute("test -d " .. path)
     return ok == true or ok == 0
 end
 
 function utils.rm_rf(path)
-    os.execute("rm -rf " .. path)
+    if lfs then
+        local mode = lfs.attributes(path, "mode")
+        if mode == "directory" then
+            for entry in lfs.dir(path) do
+                if entry ~= "." and entry ~= ".." then
+                    local child = path .. "/" .. entry
+                    utils.rm_rf(child)
+                end
+            end
+            lfs.rmdir(path)
+        elseif mode ~= nil then
+            os.remove(path)
+        end
+    else
+        os.execute("rm -rf " .. path)
+    end
 end
 
 function utils.cp_r(src, dst)
-    os.execute(string.format("cp -r %s %s", src, dst))
+    if lfs then
+        local mode = lfs.attributes(src, "mode")
+        if mode == "directory" then
+            utils.mkdir(dst)
+            for entry in lfs.dir(src) do
+                if entry ~= "." and entry ~= ".." then
+                    utils.cp_r(src .. "/" .. entry, dst .. "/" .. entry)
+                end
+            end
+        elseif mode ~= nil then
+            local data = utils.read_file(src)
+            if data then utils.write_file(dst, data) end
+        end
+    else
+        os.execute(string.format("cp -r %s %s", src, dst))
+    end
 end
 
 function utils.toml_string_array(items)

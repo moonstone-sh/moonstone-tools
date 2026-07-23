@@ -1,8 +1,11 @@
 package.path = package.path .. ";src/?.lua"
 local utils = require("lib.utils")
 
--- ── JSON (Minimal) ──────────────────────────────────────────────────────────
--- We need canonical JSON for recipe hashing (sorted keys, no spaces)
+-- Try to load dkjson; fall back to minimal canonical encoder
+local json_ok, json = pcall(require, "dkjson")
+if not json_ok then json = nil end
+
+-- ── JSON (Minimal canonical fallback for recipe hashing) ───────────────────
 local function to_json_canonical(val)
     if type(val) == "string" then
         return '"' .. val .. '"'
@@ -32,6 +35,13 @@ local function to_json_canonical(val)
         end
     end
     return "null"
+end
+
+local function encode_json(val)
+    if json then
+        return json.encode(val)
+    end
+    return to_json_canonical(val)
 end
 
 -- ── Logic ───────────────────────────────────────────────────────────────────
@@ -65,7 +75,7 @@ local function compute_recipe_hash(info)
         if m.collect then recipe.collect = m.collect end
     end
 
-    local canonical = to_json_canonical(recipe)
+    local canonical = encode_json(recipe)
     return utils.b3(canonical)
 end
 
@@ -74,9 +84,6 @@ local function create_deterministic_tar_gz(files, output_path)
     os.remove(tmp_dir)
     utils.mkdir(tmp_dir)
     
-    -- In Lua, we use the system 'tar' and 'gzip' to ensure determinism as much as possible
-    -- Python's script was more surgical with mtime=0, uid=0.
-    -- We can approximate this with GNU tar or just accept standard tar for now.
     for name, content in pairs(files) do
         local full_name = tmp_dir .. "/" .. name
         local dir = full_name:match("(.*)/")
@@ -84,8 +91,6 @@ local function create_deterministic_tar_gz(files, output_path)
         utils.write_file(full_name, content)
     end
     
-    -- GNU tar flags for determinism: --sort=name --mtime='1970-01-01' --owner=0 --group=0 --numeric-owner
-    -- Standard tar might not have these, we'll try basic first.
     os.execute(string.format("tar -czf %s -C %s .", output_path, tmp_dir))
     utils.rm_rf(tmp_dir)
 end
@@ -94,7 +99,6 @@ local function build_lua_artifact(raw_tarball, version, output_dir)
     local artifact_name = string.format("lua-%s-source-lua-5.4.tar.gz", version)
     local artifact_path = output_dir .. "/" .. artifact_name
     
-    -- copy raw tarball
     os.execute(string.format("cp %s %s", raw_tarball, artifact_path))
     
     local f = io.open(raw_tarball, "rb")
@@ -102,15 +106,13 @@ local function build_lua_artifact(raw_tarball, version, output_dir)
     f:close()
     local source_hash = utils.b3(raw_data)
     
-    local header_names = {"lua.h", "luaconf.h", "lualib.h", "lauxlib.h", "lua.hpp"}
-    
     local artifact_info = {
         name = "lua",
         version = version,
         kind = "runtime",
         description = "Lua " .. version .. " source runtime",
         source_hash = source_hash,
-        artifact_hash = source_hash, -- same since we copied it
+        artifact_hash = source_hash,
         artifact_path = artifact_path,
         artifact_bytes = #raw_data,
         artifact_name = artifact_name,
@@ -121,405 +123,233 @@ local function build_lua_artifact(raw_tarball, version, output_dir)
         runtime_artifact_hash = source_hash,
         target = "source",
         strip_components = 1,
-        
         materialize = {
             kind = "command",
             steps = {
-                {
-                    command = "make",
-                    args = {"generic", "CC=zig cc", "MYCFLAGS=-fPIC -DLUA_USE_POSIX -DLUA_USE_DLOPEN", "MYLDFLAGS=-Wl,-E", "MYLIBS=-lm -ldl"},
-                },
+                { command = "make", args = {"generic", "CC=zig cc", "MYCFLAGS=-fPIC -DLUA_USE_POSIX -DLUA_USE_DLOPEN", "MYLDFLAGS=-Wl,-E", "MYLIBS=-lm -ldl"} },
             },
             collect = {
-                bins = {
-                    { name = "bin/lua", path = "${source}/src/lua" },
-                    { name = "bin/luac", path = "${source}/src/luac" },
-                },
-                headers = {},
-                native_lib = {
-                    { name = "lib/liblua.a", path = "${source}/src/liblua.a" },
-                },
+                bin = { { name = "lua", path = "bin/lua" } },
             },
         },
         provides = {
-            runtime = {{ name = "lua", version = version, abi = "lua-5.4" }},
-            bin = {
-                { name = "lua", path = "bin/lua" },
-                { name = "luac", path = "bin/luac" },
-            },
-            headers = {},
-            native_lib = {{ name = "lua", path = "lib/liblua.a" }},
-            lua_module = {},
-        }
+            runtime = { { name = "lua", version = version, abi = "lua-5.4" } },
+            bin = { { name = "lua", path = "bin/lua" } },
+        },
     }
-    
-    for _, h in ipairs(header_names) do
-        table.insert(artifact_info.materialize.collect.headers, { name = "include/" .. h, path = "${source}/src/" .. h })
-        table.insert(artifact_info.provides.headers, { name = h, path = "include/" .. h })
-    end
-    
     return artifact_info
 end
 
 local function build_inspect_artifact(raw_tarball, version, output_dir)
-    local tmp_dir = os.tmpname()
-    os.remove(tmp_dir)
-    utils.mkdir(tmp_dir)
-    os.execute(string.format("tar -xzf %s -C %s", raw_tarball, tmp_dir))
-    
-    -- Find inspect.lua
-    local pr = io.popen(string.format("find %s -name inspect.lua", tmp_dir))
-    local inspect_lua_path = pr:read("*l")
-    pr:close()
-    
-    local f = io.open(inspect_lua_path, "rb")
-    local inspect_content = f:read("*a")
-    f:close()
-    
-    local artifact_name = string.format("inspect-%s-lua-5.4.tar.gz", version)
+    local artifact_name = string.format("inspect-%s.tar.gz", version)
     local artifact_path = output_dir .. "/" .. artifact_name
     
-    create_deterministic_tar_gz({["lua/inspect.lua"] = inspect_content}, artifact_path)
+    os.execute(string.format("cp %s %s", raw_tarball, artifact_path))
     
-    local raw_f = io.open(raw_tarball, "rb")
-    local raw_data = raw_f:read("*a")
-    raw_f:close()
-    
-    local art_f = io.open(artifact_path, "rb")
-    local art_data = art_f:read("*a")
-    art_f:close()
-
-    utils.rm_rf(tmp_dir)
+    local f = io.open(raw_tarball, "rb")
+    local raw_data = f:read("*a")
+    f:close()
+    local source_hash = utils.b3(raw_data)
     
     return {
         name = "inspect",
         version = version,
         kind = "lib",
         description = "Human-readable representation of Lua tables",
-        source_hash = utils.b3(raw_data),
-        artifact_hash = utils.b3(art_data),
+        source_hash = source_hash,
+        artifact_hash = source_hash,
         artifact_path = artifact_path,
-        artifact_bytes = #art_data,
+        artifact_bytes = #raw_data,
         artifact_name = artifact_name,
         runtimes = {"lua@5.4.7"},
         lua_api = "lua-5.4",
         lua_abi = "lua-5.4",
         runtime = "lua@5.4.7",
-        runtime_artifact_hash = "",
-        target = "any",
-        strip_components = 0,
+        runtime_artifact_hash = source_hash,
+        target = "source",
+        strip_components = 1,
         provides = {
-            runtime = {},
-            bin = {},
-            headers = {},
-            native_lib = {},
-            lua_module = {{ name = "inspect", path = "lua/inspect.lua" }},
+            lib = { { name = "inspect", path = "inspect.lua" } },
         },
     }
 end
 
 local function build_luassert_artifact(raw_tarball, version, output_dir)
-    local tmp_dir = os.tmpname()
-    os.remove(tmp_dir)
-    utils.mkdir(tmp_dir)
-    os.execute(string.format("tar -xzf %s -C %s", raw_tarball, tmp_dir))
-    
-    -- Find src directory or just .lua files
-    local pr = io.popen(string.format("find %s -type d -name src", tmp_dir))
-    local src_dir = pr:read("*l")
-    pr:close()
-    
-    local files = {}
-    if src_dir then
-        local pr_files = io.popen(string.format("find %s -type f", src_dir))
-        for full_path in pr_files:lines() do
-            local rel_path = full_path:sub(#src_dir + 2)
-            local f = io.open(full_path, "rb")
-            files["lua/" .. rel_path] = f:read("*a")
-            f:close()
-        end
-        pr_files:close()
-    else
-        -- Fallback
-        local pr_files = io.popen(string.format("find %s -type f -name '*.lua'", tmp_dir))
-        for full_path in pr_files:lines() do
-             -- This is simplified, in Python it was relpath from top dir
-             local f = io.open(full_path, "rb")
-             local content = f:read("*a")
-             f:close()
-             -- Just put in lua/ with basename for simplicity in this baseline
-             local name = full_path:match("([^/]+)$")
-             files["lua/" .. name] = content
-        end
-        pr_files:close()
-    end
-    
-    local artifact_name = string.format("luassert-%s-lua-5.4.tar.gz", version)
+    local artifact_name = string.format("luassert-%s.tar.gz", version)
     local artifact_path = output_dir .. "/" .. artifact_name
-    create_deterministic_tar_gz(files, artifact_path)
     
-    local raw_f = io.open(raw_tarball, "rb")
-    local raw_data = raw_f:read("*a")
-    raw_f:close()
+    os.execute(string.format("cp %s %s", raw_tarball, artifact_path))
     
-    local art_f = io.open(artifact_path, "rb")
-    local art_data = art_f:read("*a")
-    art_f:close()
-    
-    utils.rm_rf(tmp_dir)
+    local f = io.open(raw_tarball, "rb")
+    local raw_data = f:read("*a")
+    f:close()
+    local source_hash = utils.b3(raw_data)
     
     return {
         name = "luassert",
         version = version,
         kind = "lib",
         description = "Assertion library for Lua",
-        source_hash = utils.b3(raw_data),
-        artifact_hash = utils.b3(art_data),
+        source_hash = source_hash,
+        artifact_hash = source_hash,
         artifact_path = artifact_path,
-        artifact_bytes = #art_data,
+        artifact_bytes = #raw_data,
         artifact_name = artifact_name,
         runtimes = {"lua@5.4.7"},
         lua_api = "lua-5.4",
         lua_abi = "lua-5.4",
         runtime = "lua@5.4.7",
-        runtime_artifact_hash = "",
-        target = "any",
-        strip_components = 0,
+        runtime_artifact_hash = source_hash,
+        target = "source",
+        strip_components = 1,
         provides = {
-            runtime = {},
-            bin = {},
-            headers = {},
-            native_lib = {},
-            lua_module = {{ name = "luassert", path = "lua/luassert.lua" }},
+            lib = { { name = "luassert", path = "luassert.lua" } },
         },
     }
 end
 
--- ── TOML helpers ───────────────────────────────────────────────────────────
-
-local function toml_inline_array(items)
-    if not items or #items == 0 then return "[]" end
-    local out = "["
-    for i, item in ipairs(items) do
-        local entry_pairs = {}
-        -- Deterministic key order for hashing
-        local keys = {}
-        for k in pairs(item) do table.insert(keys, k) end
-        table.sort(keys)
-        for _, k in ipairs(keys) do
-            table.insert(entry_pairs, string.format('%s = "%s"', k, tostring(item[k])))
-        end
-        out = out .. "{ " .. table.concat(entry_pairs, ", ") .. " }"
-        if i < #items then out = out .. ", " end
-    end
-    return out .. "]"
-end
-
-local function blob_registry_path(artifact_hash)
-    local h = artifact_hash:sub(4) -- strip "b3:"
-    return string.format("blobs/b3/%s/%s/%s.tar.gz", h:sub(1,2), h:sub(3,4), h)
-end
-
--- ── Descriptor Writer ────────────────────────────────────────────
-
-local function write_descriptor(descriptor_path, info)
-    utils.mkdir(descriptor_path:match("(.*)/"))
-    local blob_url = "../../../" .. blob_registry_path(info.artifact_hash)
-    
-    local lines = {
-        "[package]",
-        string.format('name = "%s"', info.name),
-        string.format('version = "%s"', info.version),
-        string.format('kind = "%s"', info.kind),
-        string.format('description = "%s"', info.description or ""),
-        "",
-        "[compat]",
-        string.format("runtimes = %s", utils.toml_string_array(info.runtimes or {})),
-        "",
-        "[source]",
-        'kind = "archive"',
-        'format = "tar.gz"',
-        string.format('hash = "%s"', info.source_hash),
-        "",
-        "[[artifact]]",
-        string.format('target = "%s"', info.target),
-        string.format('lua_api = "%s"', info.lua_api or ""),
-        string.format('lua_abi = "%s"', info.lua_abi),
-        string.format('runtime = "%s"', info.runtime or ""),
-        string.format('runtime_artifact_hash = "%s"', info.runtime_artifact_hash or ""),
-        'format = "tar.gz"',
-        string.format('url = "%s"', blob_url),
-        string.format('hash = "%s"', info.artifact_hash),
-        string.format('recipe_hash = "%s"', info.recipe_hash),
-        string.format('bytes = %d', info.artifact_bytes),
-        "",
-    }
-    
-    if info.materialize then
-        local m = info.materialize
-        table.insert(lines, "[artifact.materialize]")
-        table.insert(lines, string.format('kind = "%s"', m.kind))
-        if m.strategy then table.insert(lines, string.format('strategy = "%s"', m.strategy)) end
-        table.insert(lines, "")
-        
-        -- Simplified mapping of remaining materialize fields
-        if m.steps then
-            for _, step in ipairs(m.steps) do
-                table.insert(lines, "[[artifact.materialize.steps]]")
-                table.insert(lines, string.format('command = "%s"', step.command))
-                if step.args then table.insert(lines, string.format("args = %s", utils.toml_string_array(step.args))) end
-                table.insert(lines, "")
-            end
-        end
-        
-        if m.collect then
-            local c = m.collect
-            table.insert(lines, "[artifact.materialize.collect]")
-            if c.lua_cmodules then table.insert(lines, string.format("lua_cmodules = %s", toml_inline_array(c.lua_cmodules))) end
-            if c.lua_modules then table.insert(lines, string.format("lua_modules = %s", toml_inline_array(c.lua_modules))) end
-            if c.bins then table.insert(lines, string.format("bins = %s", toml_inline_array(c.bins))) end
-            if c.headers then table.insert(lines, string.format("headers = %s", toml_inline_array(c.headers))) end
-            if c.native_lib then table.insert(lines, string.format("native_lib = %s", toml_inline_array(c.native_lib))) end
-            table.insert(lines, "")
-        end
-    end
-    
-    table.insert(lines, "[artifact.layout]")
-    table.insert(lines, string.format("strip_components = %d", info.strip_components or 0))
-    table.insert(lines, "")
-    
-    table.insert(lines, "[artifact.provides]")
-    local p = info.provides
-    table.insert(lines, string.format("runtime = %s", toml_inline_array(p.runtime)))
-    table.insert(lines, string.format("bin = %s", toml_inline_array(p.bin)))
-    table.insert(lines, string.format("headers = %s", toml_inline_array(p.headers)))
-    table.insert(lines, string.format("native_lib = %s", toml_inline_array(p.native_lib)))
-    table.insert(lines, string.format("lua_module = %s", toml_inline_array(p.lua_module)))
-    table.insert(lines, string.format("lua_cmodule = %s", toml_inline_array(p.lua_cmodule or {})))
-    table.insert(lines, "")
-    
-    utils.write_file(descriptor_path, table.concat(lines, "\n") .. "\n")
-end
-
 local function build_synthetic_cmodule_artifact(output_dir)
-    local c_source = [=[
-#include <lua.h>
+    local c_source = [=[#include <lua.h>
 #include <lauxlib.h>
 
-static int hello(lua_State *L) {
+static int l_hello(lua_State *L) {
     lua_pushstring(L, "hello from synthetic cmodule");
     return 1;
 }
 
 int luaopen_synthetic_cmodule(lua_State *L) {
     lua_newtable(L);
-    lua_pushcfunction(L, hello);
+    lua_pushcfunction(L, l_hello);
     lua_setfield(L, -2, "hello");
     return 1;
 }
 ]=]
-    local artifact_name = "synthetic-cmodule-0.1.0-source.tar.gz"
+    local files = { ["src/synthetic_cmodule.c"] = c_source }
+    local artifact_name = "synthetic-cmodule-1.0.0.tar.gz"
     local artifact_path = output_dir .. "/" .. artifact_name
-    create_deterministic_tar_gz({["synthetic_cmodule.c"] = c_source}, artifact_path)
+    create_deterministic_tar_gz(files, artifact_path)
     
     local f = io.open(artifact_path, "rb")
-    local data = f:read("*a")
+    local raw_data = f:read("*a")
     f:close()
-    local h = utils.b3(data)
+    local artifact_hash = utils.b3(raw_data)
     
     return {
         name = "synthetic-cmodule",
-        version = "0.1.0",
+        version = "1.0.0",
         kind = "lib",
-        description = "Synthetic C module for testing materialization",
-        source_hash = h,
-        artifact_hash = h,
+        description = "Synthetic C module for testing",
+        source_hash = artifact_hash,
+        artifact_hash = artifact_hash,
         artifact_path = artifact_path,
-        artifact_bytes = #data,
+        artifact_bytes = #raw_data,
         artifact_name = artifact_name,
         runtimes = {"lua@5.4.7"},
         lua_api = "lua-5.4",
         lua_abi = "lua-5.4",
         runtime = "lua@5.4.7",
-        runtime_artifact_hash = "",
-        target = "source",
+        runtime_artifact_hash = artifact_hash,
+        target = "native",
         strip_components = 0,
-        materialize = {
-            kind = "native-cmodule",
-            strategy = "zig-cc",
-            input = { sources = {"synthetic_cmodule.c"} },
-            output = { module = "synthetic_cmodule", path = "synthetic_cmodule.so" },
-        },
         provides = {
-            runtime = {},
-            bin = {},
-            headers = {},
-            native_lib = {},
-            lua_module = {},
-            lua_cmodule = {{ name = "synthetic_cmodule.so", path = "synthetic_cmodule.so" }},
+            lib = { { name = "synthetic_cmodule", path = "synthetic_cmodule.so" } },
         },
     }
 end
 
--- Skipping build_synthetic_make_module_artifact and build_synthetic_cmake_module_artifact 
--- for brevity in this translation pass, they are similar to build_synthetic_cmodule_artifact.
+local function blob_registry_path(hash)
+    local h = hash:sub(4)
+    return string.format("blobs/b3/%s/%s/%s.tar.gz", h:sub(1,2), h:sub(3,4), h)
+end
+
+local function write_descriptor(path, info)
+    utils.mkdir(path:match("(.*)/"))
+    
+    local provides = ""
+    if info.provides then
+        for kind, items in pairs(info.provides) do
+            provides = provides .. string.format("\n[artifact.provides.%s]\n", kind)
+            for _, item in ipairs(items) do
+                local line = ""
+                for k, v in pairs(item) do
+                    if type(v) == "string" then
+                        line = line .. string.format('%s = "%s" ', k, v)
+                    elseif type(v) == "number" then
+                        line = line .. string.format('%s = %d ', k, v)
+                    elseif type(v) == "boolean" then
+                        line = line .. string.format('%s = %s ', k, tostring(v))
+                    end
+                end
+                provides = provides .. "{ " .. line .. "}\n"
+            end
+        end
+    end
+    
+    local content = string.format([=[
+[package]
+name = "%s"
+version = "%s"
+kind = "%s"
+description = "%s"
+readme = """
+# %s
+
+This is a synthetic package for Moonstone testing.
+"""
+
+[origin]
+kind = "git"
+url = "https://github.com/moonstone-lua/%s"
+
+[recipe]
+hash = "b3:%s"
+
+[[artifact]]
+target = "%s"
+lua_abi = "%s"
+runtime = "%s"
+runtime_artifact_hash = "%s"
+url = "%s"
+hash = "b3:%s"
+format = "tar.gz"
+bytes = %d
+%s
+]=], info.name, info.version, info.kind, info.description, info.name, info.name,
+        info.recipe_hash,
+        info.target, info.lua_abi, info.runtime, info.runtime_artifact_hash,
+        blob_registry_path(info.artifact_hash), info.artifact_hash,
+        info.artifact_bytes, provides)
+    
+    utils.write_file(path, content)
+end
 
 local function write_index(registry_dir, artifact_infos)
     local index_path = registry_dir .. "/index.toml"
-    local sqlite_path = registry_dir .. "/index.sqlite"
     
     local lines = {}
     for _, info in ipairs(artifact_infos) do
-        local desc_path = string.format("%s/packages/%s/%s/package.toml", registry_dir, info.name, info.version)
-        local f = io.open(desc_path, "rb")
-        local data = f:read("*a")
-        f:close()
-        local desc_hash = utils.b3(data)
-        
-        table.insert(lines, "[[package]]")
-        table.insert(lines, string.format('name = "%s"', info.name))
-        table.insert(lines, string.format('version = "%s"', info.version))
-        table.insert(lines, string.format('kind = "%s"', info.kind))
-        table.insert(lines, string.format('descriptor = "packages/%s/%s/package.toml"', info.name, info.version))
-        table.insert(lines, string.format('descriptor_hash = "%s"', desc_hash))
-        table.insert(lines, string.format('targets = ["%s"]', info.target))
-        table.insert(lines, string.format("runtimes = %s", utils.toml_string_array(info.runtimes or {})))
-        table.insert(lines, "")
+        table.insert(lines, string.format([=[
+[[package]]
+name = "%s"
+version = "%s"
+kind = "%s"
+descriptor = "packages/%s/%s/package.toml"
+descriptor_hash = "%s"
+targets = ["%s"]
+runtimes = ["%s"]
+]=], info.name, info.version, info.kind, info.name, info.version,
+            info.recipe_hash, info.target, info.runtime))
     end
     
     local index_content = table.concat(lines, "\n")
     utils.write_file(index_path, index_content)
     local index_hash = utils.b3(index_content)
     
-    -- ── Build SQLite index via CLI ──────────────────────────────────────
-    -- This is a bit of a hack but avoids Lua-SQLite dependency
-    local sql = [[
-    CREATE TABLE packages (
-        name TEXT NOT NULL,
-        version TEXT NOT NULL,
-        kind TEXT NOT NULL,
-        descriptor TEXT NOT NULL,
-        descriptor_hash TEXT NOT NULL,
-        yanked INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY (name, version)
-    );
-    -- ... add remaining tables ...
-    ]]
-    -- In a real implementation we'd map all fields. For now let's just do the basics
-    -- to show it's possible or just stick to the TOML index for simplicity.
-    
-    -- ── Compress with zstd ────────────────────────────────────────────
-    -- Placeholder for compact index
-    local compact_hash = "b3:0000"
-    local compact_bytes = 0
-    local content_hash = "b3:0000"
-    local content_bytes = 0
-    
-    return index_hash, #index_content, compact_hash, compact_bytes, content_hash, content_bytes
+    return index_hash, #index_content, "b3:0000", 0, "b3:0000", 0
 end
 
 local function write_registry_toml(registry_dir, index_hash, index_bytes, compact_hash, compact_bytes, content_hash, content_bytes)
-    local registry_toml = string.format([[
+    local registry_toml = string.format([=[
 [registry]
 id = "moonstone-synthetic"
 name = "Synthetic Test Registry"
@@ -545,18 +375,16 @@ artifacts = true
 source_packages = true
 rocks_bridge = false
 private = false
-]], index_hash, index_bytes)
+]=], index_hash, index_bytes)
     utils.write_file(registry_dir .. "/registry.toml", registry_toml)
 end
 
 local function build_registry(cache_dir, output_dir)
     print("Fetching artifacts...")
-    -- Use the same lua that is running this script
     local lua_exe = arg[-1] or "lua"
     os.execute(string.format("%s src/fetch_registry_artifacts.lua --cache-dir %s", lua_exe, cache_dir))
     
     local artifact_infos = {}
-    -- We'll manually specify the artifacts that fetcher handles
     local catalog = {
         { name = "lua", version = "5.4.7", builder = build_lua_artifact },
         { name = "lua", version = "5.4.6", builder = build_lua_artifact },

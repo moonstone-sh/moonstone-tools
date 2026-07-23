@@ -6,9 +6,9 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 MOON_BIN="${PROJECT_ROOT}/zig-out/bin/moon"
 
 if [[ ! -x "${MOON_BIN}" ]]; then
-    echo "ERROR: moon binary not found at ${MOON_BIN}"
-    echo "Run: zig build"
-    exit 1
+  echo "ERROR: moon binary not found at ${MOON_BIN}"
+  echo "Run: zig build"
+  exit 1
 fi
 
 export MOONSTONE_HOME="/tmp/moonstone-synthetic-home"
@@ -32,7 +32,7 @@ mkdir -p "${XDG_CONFIG_HOME}"
 mkdir -p "${XDG_DATA_HOME}"
 mkdir -p "${XDG_CACHE_HOME}"
 
-cat > "${MOONSTONE_CONFIG}/config.toml" << EOF
+cat >"${MOONSTONE_CONFIG}/config.toml" <<EOF
 store = "${MOONSTONE_DATA}/store/v0"
 index = "${MOONSTONE_DATA}/index/v0"
 cache = "${MOONSTONE_CACHE}"
@@ -48,17 +48,17 @@ PASS=0
 FAIL=0
 
 run_cmd() {
-    local label="$1"
-    shift
-    echo ""
-    echo "━━━ ${label} ━━━"
-    if "$@"; then
-        echo "  ✓ ${label}"
-        ((PASS+=1))
-    else
-        echo "  ✗ ${label}"
-        ((FAIL+=1))
-    fi
+  local label="$1"
+  shift
+  echo ""
+  echo "━━━ ${label} ━━━"
+  if "$@"; then
+    echo "  ✓ ${label}"
+    ((PASS += 1))
+  else
+    echo "  ✗ ${label}"
+    ((FAIL += 1))
+  fi
 }
 
 # ═══════════════════════════════════════════════════════════════════
@@ -70,16 +70,16 @@ echo "  Flow 1: Local live link"
 echo "═══════════════════════════════════════════════════════════════════"
 
 run_cmd "register my-lib" \
-    bash -c 'cd "'"${SCRIPT_DIR}"'/my-lib" && moon link'
+  bash -c 'cd "'"${SCRIPT_DIR}"'/my-lib" && moon link'
 
 run_cmd "consume my-lib in my-app" \
-    bash -c 'cd "'"${SCRIPT_DIR}"'/my-app" && moon link my-lib'
+  bash -c 'cd "'"${SCRIPT_DIR}"'/my-app" && moon link my-lib'
 
 run_cmd "install my-app with live link" \
-    bash -c 'cd "'"${SCRIPT_DIR}"'/my-app" && moon install'
+  bash -c 'cd "'"${SCRIPT_DIR}"'/my-app" && moon install'
 
 run_cmd "check env has live symlink" \
-    bash -c 'cd "'"${SCRIPT_DIR}"'/my-app" && test -L .moonstone/env/share/lua/5.4/my_lib/init.lua || test -d .moonstone/env/share/lua/5.4/my_lib'
+  bash -c 'cd "'"${SCRIPT_DIR}"'/my-app" && test -L .moonstone/env/share/lua/5.4/my_lib/init.lua || test -d .moonstone/env/share/lua/5.4/my_lib'
 
 # ═══════════════════════════════════════════════════════════════════
 # Flow 2: Registry install (requires working resolver + materializer)
@@ -91,7 +91,7 @@ echo "════════════════════════�
 
 # Reset my-app
 rm -rf "${SCRIPT_DIR}/my-app/.moonstone"
-cat > "${SCRIPT_DIR}/my-app/moonstone.toml" << 'EOF'
+cat >"${SCRIPT_DIR}/my-app/moonstone.toml" <<'EOF'
 [package]
 name = "my-app"
 version = "0.1.0"
@@ -104,13 +104,13 @@ lua = "^5.4"
 EOF
 
 run_cmd "use lua 5.4" \
-    bash -c 'cd "'"${SCRIPT_DIR}"'/my-app" && moon use lua@5.4 --no-install'
+  bash -c 'cd "'"${SCRIPT_DIR}"'/my-app" && moon interpreter set lua@5.4 --no-install'
 
 run_cmd "add inspect" \
-    bash -c 'cd "'"${SCRIPT_DIR}"'/my-app" && moon add inspect --no-install'
+  bash -c 'cd "'"${SCRIPT_DIR}"'/my-app" && moon add inspect --no-install'
 
 run_cmd "install from registry" \
-    bash -c 'cd "'"${SCRIPT_DIR}"'/my-app" && moon install'
+  bash -c 'cd "'"${SCRIPT_DIR}"'/my-app" && moon install'
 
 # ═══════════════════════════════════════════════════════════════════
 # Flow 3: Artifact-mode local link
@@ -122,7 +122,7 @@ echo "════════════════════════�
 
 # Reset my-app again
 rm -rf "${SCRIPT_DIR}/my-app/.moonstone"
-cat > "${SCRIPT_DIR}/my-app/moonstone.toml" << 'EOF'
+cat >"${SCRIPT_DIR}/my-app/moonstone.toml" <<'EOF'
 [package]
 name = "my-app"
 version = "0.1.0"
@@ -135,10 +135,10 @@ lua = "^5.4"
 EOF
 
 run_cmd "link ../my-lib --artifact" \
-    bash -c 'cd "'"${SCRIPT_DIR}"'/my-app" && moon link ../my-lib --artifact --no-install'
+  bash -c 'cd "'"${SCRIPT_DIR}"'/my-app" && moon link ../my-lib --artifact --no-install'
 
 run_cmd "install with artifact link" \
-    bash -c 'cd "'"${SCRIPT_DIR}"'/my-app" && moon install'
+  bash -c 'cd "'"${SCRIPT_DIR}"'/my-app" && moon install'
 
 # ═══════════════════════════════════════════════════════════════════
 # Summary
@@ -148,6 +148,6 @@ echo "════════════════════════�
 echo "  Results: ${PASS} passed, ${FAIL} failed"
 echo "═══════════════════════════════════════════════════════════════════"
 
-if (( FAIL > 0 )); then
-    exit 1
+if ((FAIL > 0)); then
+  exit 1
 fi

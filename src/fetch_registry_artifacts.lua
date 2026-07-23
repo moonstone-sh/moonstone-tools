@@ -1,15 +1,9 @@
-local function mkdir(path)
-    os.execute("mkdir -p " .. path)
-end
+package.path = package.path .. ";src/?.lua"
+local utils = require("lib.utils")
 
-local function exists(path)
-    local f = io.open(path, "r")
-    if f then
-        f:close()
-        return true
-    end
-    return false
-end
+-- Try to load luasocket.http; fall back to curl
+local http_ok, http = pcall(require, "socket.http")
+if not http_ok then http = nil end
 
 -- ── Artifact Catalog ─────────────────────────────────────────────────────────
 local ARTIFACTS = {
@@ -52,21 +46,36 @@ local ARTIFACTS = {
 }
 
 -- ── Download ─────────────────────────────────────────────────────────────────
+local function download_with_curl(url, dest)
+    local cmd = string.format("curl -fsSL --retry 3 --retry-delay 1 -o %s %s", dest, url)
+    local success = os.execute(cmd)
+    return success == true or success == 0
+end
+
+local function download_with_socket(url, dest)
+    if not http then return false end
+    local body, status = http.request(url)
+    if not body or status ~= 200 then return false end
+    utils.write_file(dest, body)
+    return true
+end
+
 local function download(name, version, cache_dir, force)
     local info = ARTIFACTS[name].versions[version]
     local url = info.url
     local cache_path = cache_dir .. "/" .. name .. "-" .. version .. ".tar.gz"
 
-    if exists(cache_path) and not force then
+    if utils.exists(cache_path) and not force then
         return cache_path
     end
 
-    mkdir(cache_dir)
+    utils.mkdir(cache_dir)
     print(string.format("[fetch] %s@%s from %s", name, version, url))
 
-    -- Use curl with retries to match the Python requests logic
-    local cmd = string.format("curl -fsSL --retry 3 --retry-delay 1 -o %s %s", cache_path, url)
-    local success = os.execute(cmd)
+    local success = download_with_socket(url, cache_path)
+    if not success then
+        success = download_with_curl(url, cache_path)
+    end
 
     if not success then
         error(string.format("Failed to download %s@%s", name, version))
@@ -78,7 +87,6 @@ end
 
 local function download_all(cache_dir, force)
     local paths = {}
-    -- Sort keys for deterministic order
     local names = {}
     for name in pairs(ARTIFACTS) do table.insert(names, name) end
     table.sort(names)
