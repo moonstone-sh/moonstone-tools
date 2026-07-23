@@ -35,14 +35,5 @@ lua = "^2.1.0"
 "runtime-package-love" = "python3 scripts/runtime/package-love-runtime.py \"$@\""
 "runtime-package-love-matrix" = "sh scripts/runtime/package-love-matrix.sh \"$@\""
 
-# Registry generation (Python)
-"py-registry-builder" = "python3 scripts/registry/registry-builder.py"
-"py-fetch-artifacts" = "python3 scripts/registry/fetch_registry_artifacts.py"
-"py-runtime-pipeline" = "python3 scripts/registry/runtime-pipeline.py"
-
-# Release tooling
-"build-ballad-artifact" = "python3 scripts/release/build-ballad-artifact.py"
-"publish-moonstone-cli" = "bash scripts/release/publish-release.sh"
-
-# Test environment isolation (source setup-test-env.sh directly; see STATUS.md)
+# Test environment isolation (source setup-test-env.sh directly)
 "verify-test-env" = "bash scripts/verify-test-env.sh"
