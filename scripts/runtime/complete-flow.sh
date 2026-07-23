@@ -3,11 +3,12 @@ set -euo pipefail
 
 # Usage: ./complete-flow.sh [token]
 #
-# Set LUA_SOURCE_VERSION to package a Moonstone Lua runtime revision from an
-# upstream Lua release with a different version.
+# Set LUA_PACKAGE_VERSION and LUA_SOURCE_VERSION together to package a
+# Moonstone Lua runtime revision from a different upstream Lua release.
 
 TOKEN=${1:-${MOONSTONE_PUBLISH_TOKEN:-${MOONSTONE_TOKEN:-}}}
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LUA_PACKAGE_VERSION=${LUA_PACKAGE_VERSION:-5.1.5}
 
 "$SCRIPT_DIR/setup-env.sh"
 
@@ -27,7 +28,7 @@ TARGETS=(
 # Runtimes to build
 # Format: "name version"
 RUNTIMES=(
-    "lua 5.1.5"
+    "lua $LUA_PACKAGE_VERSION"
     "lua 5.4.7"
     "lua 5.5.0"
     "luajit 2.1.0"
@@ -48,7 +49,12 @@ for runtime in "${RUNTIMES[@]}"; do
         fi
 
         echo "--- Building for $TARGET ---"
-        if ! LUA_SOURCE_VERSION="${LUA_SOURCE_VERSION:-}" "$SCRIPT_DIR/fetch-compile.sh" "$NAME" "$VERSION" "$TARGET"; then
+        if [[ "$NAME" == "lua" && "$VERSION" == "$LUA_PACKAGE_VERSION" ]]; then
+            build_runtime=(env "LUA_SOURCE_VERSION=${LUA_SOURCE_VERSION:-}" "$SCRIPT_DIR/fetch-compile.sh" "$NAME" "$VERSION" "$TARGET")
+        else
+            build_runtime=("$SCRIPT_DIR/fetch-compile.sh" "$NAME" "$VERSION" "$TARGET")
+        fi
+        if ! "${build_runtime[@]}"; then
             failed_targets+=("$TARGET")
         fi
     done

@@ -7,12 +7,12 @@ local function env(name, default)
 end
 
 return ballad.partiture(function(p)
-  local registry = p:use(ballad.plugins.registry)
+  local moonstone = p:use(ballad.plugins.moonstone)
   local name = env("RUNTIME_NAME", "lua")
   local version = env("RUNTIME_VERSION")
   local out = env("RUNTIME_REGISTRY_OUT", env("RUNTIME_ARTIFACTS_DIR", "scripts/runtime/artifacts"))
 
-  local runtime_artifact = registry.runtime({
+  local runtime_artifact = moonstone.registry.runtime({
     name = name,
     package_name = env("RUNTIME_PACKAGE_NAME", "moonstone/" .. name),
     version = version,
