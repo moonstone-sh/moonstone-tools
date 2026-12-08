@@ -81,6 +81,11 @@ validate_runtime_layout() {
     fi
 }
 
+# Compiled objects must not record this build host's directories either:
+# zig cc emits debug info by default (compile and include directories), and
+# __FILE__ expands to the build tree. Release runtimes carry no debug info.
+REPRO_FLAGS="-g0 -ffile-prefix-map=$BUILD_DIR=/moonstone-runtime-build"
+
 # Detect OS and Flags
 OS_FLAGS=""
 TARGET_SYS=""
@@ -97,17 +102,19 @@ fi
 
 if [[ "$NAME" == "lua" ]]; then
     cd "$BUILD_DIR/src"
-    LUA_LDFLAGS=""
+    # -Wl,-S drops debug info the C runtime start files bring in (zig's
+    # cached crt objects record the directories they were compiled from).
+    LUA_LDFLAGS="-Wl,-S"
     if [[ "$TARGET_SYS" == "Linux" ]]; then
         # Lua C modules resolve the Lua API from the interpreter process.
         # Export those symbols from the statically linked runtime binary.
-        LUA_LDFLAGS="-Wl,-E"
+        LUA_LDFLAGS="$LUA_LDFLAGS -Wl,-E"
     fi
     make -j \
         CC="zig cc -target $TARGET" \
         AR="zig ar rcu" \
         RANLIB="zig ranlib" \
-        MYCFLAGS="-fPIC -O2 $OS_FLAGS" \
+        MYCFLAGS="-fPIC -O2 $OS_FLAGS $REPRO_FLAGS" \
         MYLDFLAGS="$LUA_LDFLAGS" \
         MYLIBS="" \
         all
@@ -136,24 +143,69 @@ elif [[ "$NAME" == "luajit" ]]; then
         export MACOSX_DEPLOYMENT_TARGET="11.0"
     fi
 
+    # The host `strip` cannot read foreign binaries; let the zig linker strip
+    # instead (-s), which works for every target.
+    # PREFIX is compiled into the interpreter: any value other than
+    # /usr/local becomes LUA_ROOT, the root of the default package.path and
+    # package.cpath. Build with the stock /usr/local root (the same defaults
+    # the PUC Lua runtimes carry) and stage the install with DESTDIR, so the
+    # artifact never records this build host's directories. Moonstone
+    # environments set LUA_PATH/LUA_CPATH themselves.
+    RUNTIME_PREFIX=/usr/local
     make -j amalg \
         CC="zig cc -target $TARGET" \
         TARGET_AR="zig ar rcus" \
         TARGET_RANLIB="zig ranlib" \
         HOST_CC="cc" \
-        PREFIX="$INSTALL_DIR" \
+        PREFIX="$RUNTIME_PREFIX" \
         BUILDMODE=static \
         TARGET_SYS="$TARGET_SYS" \
-        TARGET_LDFLAGS="$LDFLAGS" \
-        XCFLAGS="-DLUAJIT_NO_UNWIND -fno-stack-protector"
+        TARGET_LDFLAGS="$LDFLAGS -s" \
+        TARGET_STRIP=true \
+        XCFLAGS="-DLUAJIT_NO_UNWIND -fno-stack-protector $REPRO_FLAGS"
 
-    make install PREFIX="$INSTALL_DIR" BUILDMODE=static -j1
+    STAGE_DIR="$OUT_DIR/stage"
+    rm -rf "$STAGE_DIR"
+    make install PREFIX="$RUNTIME_PREFIX" DESTDIR="$STAGE_DIR" BUILDMODE=static -j1
+    cp -R "$STAGE_DIR$RUNTIME_PREFIX/." "$INSTALL_DIR/"
+    rm -rf "$STAGE_DIR"
+    # Make the pkg-config file relocatable: resolve prefix from its own location.
+    for pc_file in "$INSTALL_DIR"/lib/pkgconfig/luajit*.pc; do
+        [[ -f "$pc_file" ]] || continue
+        sed -i.orig -e 's|^prefix=.*|prefix=${pcfiledir}/../..|' "$pc_file"
+        rm -f "$pc_file.orig"
+    done
     LUAJIT_BIN=$(find "$INSTALL_DIR/bin" -maxdepth 1 -type f -name 'luajit*' -print -quit)
     test -n "$LUAJIT_BIN"
     ln -sf "$(basename "$LUAJIT_BIN")" "$INSTALL_DIR/bin/lua"
 fi
 
+# A runtime artifact is installed into every user's store: it must not carry
+# paths of the machine that built it (default package paths, pkg-config
+# prefixes, macOS AppleDouble files).
+validate_no_host_paths() {
+    local leaked=0
+    local host_paths=("$OUT_DIR" "$SCRIPT_DIR")
+    if [[ -n "${HOME:-}" && "$HOME" != "/" ]]; then
+        host_paths+=("$HOME")
+    fi
+    for host_path in "${host_paths[@]}"; do
+        if grep -rlaF -- "$host_path" "$INSTALL_DIR" >"$OUT_DIR/host-path-leaks.txt" 2>/dev/null; then
+            echo "Error: runtime artifact records build host path $host_path in:" >&2
+            cat "$OUT_DIR/host-path-leaks.txt" >&2
+            leaked=1
+        fi
+    done
+    if find "$INSTALL_DIR" -name '._*' -print -quit | grep -q .; then
+        echo "Error: runtime artifact contains macOS AppleDouble (._*) files" >&2
+        leaked=1
+    fi
+    rm -f "$OUT_DIR/host-path-leaks.txt"
+    return "$leaked"
+}
+
 validate_runtime_layout
+validate_no_host_paths
 
 # 3. Package and Hash
 cd "$INSTALL_DIR"
@@ -195,7 +247,8 @@ echo "Hash: $CONTENT_HASH"
 # Package into tar.zst
 ARTIFACT_NAME="$NAME-$VERSION-$TARGET.tar.zst"
 ARTIFACT_PATH="$ARTIFACTS_DIR/$ARTIFACT_NAME"
-tar -cf - . | zstd -c > "$ARTIFACT_PATH"
+# COPYFILE_DISABLE keeps macOS tar from adding AppleDouble (._*) entries.
+COPYFILE_DISABLE=1 tar -cf - . | zstd -c > "$ARTIFACT_PATH"
 
 echo "Artifact created: $ARTIFACT_PATH"
 echo "$CONTENT_HASH" > "$ARTIFACTS_DIR/$ARTIFACT_NAME.hash"
