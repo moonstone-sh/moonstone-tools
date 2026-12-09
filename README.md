@@ -31,7 +31,8 @@ suite; do not replace them with an independent Python pipeline.
 ## Runtime Artifacts
 
 Runtime tooling builds Lua and LuaJIT with `zig cc`, validates native module
-linkage, and publishes runtime package descriptors through the current registry
+linkage, refuses an artifact that records a build-host path (default
+`package.path`, debug info, pkg-config prefix) or macOS `._*` files, and publishes runtime package descriptors through the current registry
 API when explicitly supplied a token.
 
 ```bash
